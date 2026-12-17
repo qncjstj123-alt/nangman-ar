@@ -80,6 +80,7 @@
   #how b{display:block;color:var(--cream);font-size:14px;margin-bottom:2px}
   input[type=file]{display:none}
   body:not(.live) #controls{visibility:hidden}
+  .dbg #status{display:block!important;top:auto!important;bottom:4px!important;left:4px!important;font-size:11px;z-index:9}
 
   /* phone: full-screen camera, carousel at the bottom (Instagram-filter style) */
   @media (max-width:900px){
@@ -177,7 +178,8 @@ const canvas = $('c'), ctx = canvas.getContext('2d');
 const video = document.createElement('video');
 video.playsInline = true; video.muted = true;
 const params = new URLSearchParams(location.search);
-const PREVIEW = params.has('preview');
+const PREVIEW = params.has('preview'), DEBUG = params.has('debug');
+if (DEBUG) document.body.classList.add('dbg');
 
 let W = 1280, H = 720;
 let faceLM, gestRec;
@@ -213,7 +215,7 @@ function assignHat(i) {
   const ts = orderedTracks(); if (!ts.length) return;
   const t = ts[Math.min(selPerson, ts.length - 1)]; t.hat = i; refreshPanel(true);
 }
-let lastPanelKey = '';
+let lastPanelKey = '', lastShownHat = -1;
 function refreshPanel(force) {
   const ts = orderedTracks();
   if (selPerson >= ts.length) selPerson = Math.max(0, ts.length - 1);
@@ -225,6 +227,8 @@ function refreshPanel(force) {
   box.querySelectorAll('.person').forEach(el => el.onclick = () => { selPerson = +el.dataset.k; refreshPanel(true); });
   const cur = ts[selPerson];
   document.querySelectorAll('.hat').forEach(el => el.classList.toggle('on', !!cur && +el.dataset.i === cur.hat));
+  // phone carousel follows the cap being worn
+  if (PHONE.matches && cur && cur.hat !== lastShownHat) { lastShownHat = cur.hat; const el = document.querySelector(`.hat[data-i="${cur.hat}"]`); el && el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); }
   $('pickHint').textContent = ts.length > 1 ? `→ ${selPerson + 1}번 사람에게 적용` : '';
 }
 
@@ -542,9 +546,16 @@ $('start').onclick = async () => {
     };
     try { await make('GPU'); } catch (e) { await make('CPU'); }
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('insecure'), { name: 'InsecureError' });
-    const stream = await navigator.mediaDevices.getUserMedia({ video: params.has('portrait') ? { width: { ideal: 720 }, height: { ideal: 1280 }, facingMode: 'user' } : { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });  // ?portrait = desktop test rigs only
+    // phones: ask for the sensor's own 4:3 shape (full field of view, like the 1x camera app; a 16:9 preset is a crop).
+    // Always landscape numbers: iOS rotates them to match how the phone is held. ?portrait = desktop test rigs only.
+    const vc = params.has('portrait') ? { width: { ideal: 720 }, height: { ideal: 1280 } }
+             : PHONE.matches ? { width: { ideal: 1280 }, height: { ideal: 960 }, aspectRatio: { ideal: 4 / 3 } }
+             : { width: { ideal: 1280 }, height: { ideal: 720 } };
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { ...vc, facingMode: 'user' }, audio: false });
     try { const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities?.(); if (cap && cap.zoom) await tr.applyConstraints({ advanced: [{ zoom: cap.zoom.min }] }); } catch (e) {}
     video.srcObject = stream; await video.play();
+    // true size of each decoded frame (iOS can report the track's size rotated the wrong way)
+    if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(function cb(t, md) { frameW = md.width; frameH = md.height; video.requestVideoFrameCallback(cb); });
     fitToVideo();
     $('overlay').style.display = 'none'; document.body.classList.add('live');
     $('snap').disabled = $('rec').disabled = false;
@@ -563,8 +574,11 @@ $('start').onclick = async () => {
 
 if (BOX_DATA) loadImg(BOX_DATA).then(img => boxArt = { mode: 'single', img });
 
+let frameW = 0, frameH = 0;
+const fc = document.createElement('canvas'), fctx = fc.getContext('2d', { willReadFrequently: false });
+const srcW = () => frameW || video.videoWidth, srcH = () => frameH || video.videoHeight;
 function fitToVideo() {
-  W = canvas.width = video.videoWidth; H = canvas.height = video.videoHeight;
+  W = canvas.width = fc.width = srcW(); H = canvas.height = fc.height = srcH();
   renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
   $('stage').style.aspectRatio = `${W}/${H}`;
   fitMode();
@@ -574,7 +588,9 @@ function fitMode() {
   if (!W || !H) return;
   const r = canvas.getBoundingClientRect(), av = W / H, as = r.width / r.height;
   const crop = 1 - Math.min(av / as, as / av);
-  canvas.style.objectFit = PHONE.matches && crop > 0.22 ? 'contain' : 'cover';
+  // phone: show the whole frame like the camera app (3:4 picture, bars above/below hold the logo and controls)
+  canvas.style.objectFit = PHONE.matches && (crop > 0.06) ? 'contain' : 'cover';
+  canvas.style.objectPosition = PHONE.matches ? '50% 40%' : '50% 50%';
 }
 addEventListener('resize', fitMode);
 let lastVT = -1, lastT = performance.now();
@@ -583,13 +599,18 @@ function loop() {
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   if (video.currentTime !== lastVT) {
     lastVT = video.currentTime;
-    if (video.videoWidth && (video.videoWidth !== W || video.videoHeight !== H)) fitToVideo();
-    const fr = faceLM.detectForVideo(video, now);
-    faces = fr.faceLandmarks || [];
-    mats = (fr.facialTransformationMatrixes || []).map(m => m.data);
-    const g = gestRec.recognizeForVideo(video, now);
-    hands = (g.landmarks || []).map((lm, i) => ({ lm, world: g.worldLandmarks?.[i], side: g.handedness?.[i]?.[0]?.categoryName || g.handednesses?.[i]?.[0]?.categoryName, name: g.gestures?.[i]?.[0]?.categoryName, score: g.gestures?.[i]?.[0]?.score || 0 }));
-    hands.sort((a, b) => a.lm[0].x - b.lm[0].x);
+    if (srcW() && (srcW() !== W || srcH() !== H)) fitToVideo();
+    // one frame, one size: the same canvas is shown and analysed, so detection and drawing always line up
+    fctx.drawImage(video, 0, 0, W, H);
+    try {
+      const fr = faceLM.detectForVideo(fc, now);
+      faces = fr.faceLandmarks || [];
+      mats = (fr.facialTransformationMatrixes || []).map(m => m.data);
+      const g = gestRec.recognizeForVideo(fc, now);
+      hands = (g.landmarks || []).map((lm, i) => ({ lm, world: g.worldLandmarks?.[i], side: g.handedness?.[i]?.[0]?.categoryName || g.handednesses?.[i]?.[0]?.categoryName, name: g.gestures?.[i]?.[0]?.categoryName, score: g.gestures?.[i]?.[0]?.score || 0 }));
+      hands.sort((a, b) => a.lm[0].x - b.lm[0].x);
+    } catch (e) { window.__err = String(e && e.message || e); }
+    if (DEBUG) $('status').textContent = `v ${video.videoWidth}x${video.videoHeight} f ${frameW}x${frameH} c ${W}x${H} face ${faces.length} hand ${hands.length} ${window.__err || ''}`;
     updateTracks(now); window.__dbg = { lm: faces[0] && [10,152,234,454,1].map(i => faces[0][i]), m: mats[0] && Array.from(mats[0]), W, H };
   }
   render(dt, now);
@@ -604,7 +625,7 @@ function render(dt, now) {
   const warm = $('warm').checked;
   ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1);
   ctx.filter = warm ? 'sepia(0.28) saturate(1.15) contrast(1.06) brightness(1.03)' : 'none';
-  if (!PREVIEW) ctx.drawImage(video, 0, 0, W, H);
+  if (!PREVIEW) ctx.drawImage(fc, 0, 0, W, H);
   ctx.filter = 'none';
   render3D(dt);
   ctx.drawImage(renderer.domElement, 0, 0, W, H);
@@ -633,7 +654,7 @@ function render(dt, now) {
   });
   refreshPanel(false);
   const open = boxes.some(b => b.on);
-  $('status').textContent = `얼굴 ${faces.length} · 손 ${hands.length}${open ? ' · ✋ 선물 등장' : ''}`;
+  if (!DEBUG) $('status').textContent = `얼굴 ${faces.length} · 손 ${hands.length}${open ? ' · ✋ 선물 등장' : ''}`;
 }
 
 /* ---------- tap to change hat ---------- */
