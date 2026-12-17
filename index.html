@@ -199,15 +199,19 @@ HATS.forEach((h, i) => {
 });
 [0, 9, 4, 19, 13].forEach(i => HATS[i] && ($('fan').innerHTML += `<img src="${HATS[i].thumb}" alt="">`));
 // phone carousel: the cap that stops in the middle is worn (like an Instagram filter picker)
-let carT;
+let carT, touching = false;
+$('gallery').addEventListener('touchstart', () => { touching = true; clearTimeout(carT); }, { passive: true });
+$('gallery').addEventListener('touchend', () => { touching = false; $('gallery').dispatchEvent(new Event('scroll')); }, { passive: true });
+// the cap is changed once the carousel comes to rest (not for every cap swiped past)
 $('gallery').addEventListener('scroll', () => {
   if (!PHONE.matches) return;
-  clearTimeout(carT); carT = setTimeout(() => {
+  clearTimeout(carT); if (touching) return;
+  carT = setTimeout(() => {
     const g = $('gallery'), mid = g.getBoundingClientRect().left + g.clientWidth / 2;
     let best = null, bd = 1e9;
     g.querySelectorAll('.hat').forEach(el => { const r = el.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < bd) { bd = d; best = el; } });
     if (best) { const ts = orderedTracks(), t = ts[Math.min(selPerson, ts.length - 1)]; if (t && t.hat !== +best.dataset.i) assignHat(+best.dataset.i); }
-  }, 140);
+  }, 260);
 }, { passive: true });
 $('gear').onclick = () => $('settings').classList.toggle('open');
 function orderedTracks() { return tracks.filter(t => t.pos).slice().sort((a, b) => a.x - b.x); }
@@ -261,7 +265,8 @@ function partGeometry(type, part) {
 }
 
 /* ---------- textures: fabric, seams, double stitching, eyelets, mesh, embroidery ---------- */
-const CW = 3072, CH = 1152;
+const LOWMEM = matchMedia('(max-width:900px), (pointer:coarse)').matches;
+const CW = LOWMEM ? 1536 : 3072, CH = LOWMEM ? 576 : 1152, ANISO = LOWMEM ? 4 : 8, KEEP = LOWMEM ? 3 : 8;
 const texCache = {};
 const rgb = (c, k = 1, a = 1) => `rgba(${Math.round(Math.min(255, c[0] * k))},${Math.round(Math.min(255, c[1] * k))},${Math.round(Math.min(255, c[2] * k))},${a})`;
 const lumOf = c => c[0] * .3 + c[1] * .59 + c[2] * .11;
@@ -286,12 +291,13 @@ function stitchLine(g, x0, y0, x1, y1, color, bump) {
 const lru = [];
 function touchLRU(hi) {
   const i = lru.indexOf(hi); if (i >= 0) lru.splice(i, 1); lru.push(hi);
-  while (lru.length > 8) {
+  while (lru.length > KEEP) {
     const inUse = new Set(rigs.map(r => r.hat));
     const victim = lru.find(h => !inUse.has(h)); if (victim === undefined) break;
     lru.splice(lru.indexOf(victim), 1);
     for (const k of ['c' + victim, 'b' + victim]) if (texCache[k]) { texCache[k].map.dispose(); texCache[k].bump.dispose(); delete texCache[k]; }
     if (matCache[victim]) { Object.values(matCache[victim]).forEach(m => m.dispose()); delete matCache[victim]; }
+    if (embCache[victim]) { embCache[victim].dispose(); delete embCache[victim]; delete embReady[victim]; }
   }
 }
 function crownTextures(hi) {
@@ -359,7 +365,7 @@ function crownTextures(hi) {
     b.fillStyle = '#202020'; b.beginPath(); b.ellipse(x, y, rx * 0.45, ry * 0.45, 0, 0, Math.PI * 2); b.fill();
   }
 
-  const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = ANISO;
   const bump = new THREE.CanvasTexture(bv);
   return (texCache[key] = { map, bump });
 }
@@ -370,7 +376,7 @@ function embTexture(hi) {
   if (embCache[hi]) return embCache[hi];
   let done; embReady[hi] = new Promise(r => done = r);
   const tex = new THREE.TextureLoader().load(HATS[hi].emb, () => done());
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISO;
   tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(-1, 1); tex.offset.set(1, 0); /* pre-mirrored so text reads in the selfie view */
   tex.wrapT = THREE.ClampToEdgeWrapping;
   return (embCache[hi] = tex);
@@ -390,7 +396,7 @@ function brimTextures(hi) {
   }
   // edge binding
   g.fillStyle = rgb(hat.brim, 0.85); g.fillRect(0, h * 0.965, w, h * 0.035);
-  const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = ANISO;
   const bump = new THREE.CanvasTexture(bv);
   return (texCache[key] = { map, bump });
 }
@@ -400,6 +406,14 @@ const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserv
 renderer.setPixelRatio(1);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// if the phone reclaims the GPU, get it back and rebuild the caps instead of leaving a blank layer
+renderer.domElement.addEventListener('webglcontextlost', e => e.preventDefault());
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  for (const k in texCache) delete texCache[k];
+  for (const k in matCache) delete matCache[k];
+  for (const k in embCache) { delete embCache[k]; delete embReady[k]; }
+  lru.length = 0; rigs.forEach(r => r.hat = -1);
+});
 const scene = new THREE.Scene();
 const FOV_MP = 63, FOV_R = 26;   // MediaPipe solves pose with 63°; render with a narrower lens and push the head back
 const DEPTH_K = Math.tan(FOV_MP * Math.PI / 360) / Math.tan(FOV_R * Math.PI / 360);
@@ -422,7 +436,7 @@ function makeCapRig() {
   occ.scale.set(8.0, 9.8, 9.8); occ.position.set(0, 3.6, -4.7); occ.renderOrder = -1;
   if (!params.has('noocc')) group.add(occ);
   const key = new THREE.DirectionalLight(0xfff2e0, 1.7);
-  key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  key.castShadow = true; key.shadow.mapSize.set(LOWMEM ? 1024 : 2048, LOWMEM ? 1024 : 2048);
   const sc = key.shadow.camera; sc.left = -16; sc.right = 16; sc.top = 16; sc.bottom = -16; sc.near = 1; sc.far = 120;
   key.shadow.bias = -0.0015; key.shadow.radius = 6;
   scene.add(key); scene.add(key.target);
