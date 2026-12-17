@@ -14,12 +14,13 @@
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
   /* top bar */
-  header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px clamp(16px,3vw,32px);max-width:1440px;margin:0 auto}
-  #logoImg{height:34px;display:block}
-  header p{margin:0;font-size:13px;color:var(--mut)}
+  header{position:absolute;z-index:3;left:0;right:0;top:0;display:flex;justify-content:center;padding:18px 16px 26px;background:linear-gradient(#0006,#0000);pointer-events:none}
+  #logoImg{height:clamp(30px,3.2vw,42px);display:block;filter:drop-shadow(0 2px 6px #0006)}
+  header p{display:none}
+  body:not(.live) header{display:none}
 
   /* layout */
-  #wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;max-width:1440px;margin:0 auto;padding:0 clamp(16px,3vw,32px) 24px}
+  #wrap{margin-top:16px!important;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;max-width:1440px;margin:0 auto;padding:0 clamp(16px,3vw,32px) 24px}
   #stage{position:relative;background:#000;border-radius:20px;overflow:hidden;aspect-ratio:16/9;box-shadow:0 0 0 1px #ffffff14,0 24px 60px #0008;align-self:start}
   #c{width:100%;height:100%;display:block;object-fit:cover;touch-action:manipulation}
 
@@ -42,7 +43,7 @@
   /* stage overlays */
   .chip{position:absolute;font-size:12px;background:#0000008c;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:6px 11px;border-radius:999px}
   #status{left:14px;top:14px}
-  #hatname{left:50%;top:14px;transform:translateX(-50%);opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap;font-weight:600}
+  #hatname{left:50%;top:76px;transform:translateX(-50%);opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap;font-weight:600}
   #recdot{right:14px;top:14px;display:none;align-items:center;gap:6px}
   #recdot::before{content:"";width:9px;height:9px;border-radius:50%;background:#ff3b3b;animation:blink 1s infinite}
   @keyframes blink{50%{opacity:.2}}
@@ -67,6 +68,7 @@
   #overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;text-align:center;padding:24px;background:radial-gradient(120% 90% at 50% 30%,#2a201b,#100c0a)}
   #overlay h2{margin:0;font-size:clamp(26px,4vw,40px);line-height:1.15;font-weight:800;letter-spacing:-.02em}
   #overlay p{margin:0;font-size:14px;color:var(--mut);max-width:440px}
+  #introLogo{height:44px}
   #fan{display:flex;justify-content:center;height:96px}
   #fan img{width:110px;height:96px;object-fit:contain;background:#efe6d6;border-radius:18px;margin:0 -14px;box-shadow:0 10px 30px #0008}
   #start{background:var(--cream);color:var(--wine);border:0;border-radius:999px;padding:15px 34px;font-size:17px;font-weight:800;box-shadow:0 8px 24px #0006}
@@ -81,18 +83,18 @@
 
   /* phone: full-screen camera, carousel at the bottom (Instagram-filter style) */
   @media (max-width:900px){
-    header{position:fixed;z-index:5;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:linear-gradient(#000a,#0000);pointer-events:none}
-    header p{display:none} #logoImg{height:26px}
+    header{position:fixed;z-index:5;left:0;right:0;top:0;padding:calc(max(env(safe-area-inset-top),58px) + 6px) 14px 16px;background:linear-gradient(#0008,#0000);pointer-events:none}
+    header p{display:none} #logoImg{height:30px}
     #wrap{display:block;padding:0}
     #stage{position:fixed;inset:0;width:100%;height:100%;align-self:stretch;border-radius:0;aspect-ratio:auto!important;box-shadow:none}
     #status{top:auto;bottom:calc(206px + env(safe-area-inset-bottom));left:12px}
-    #hatname{top:calc(54px + env(safe-area-inset-top))}
-    #recdot{top:calc(54px + env(safe-area-inset-top))}
+    #hatname{top:calc(max(env(safe-area-inset-top),58px) + 50px)}
+    #recdot{top:calc(max(env(safe-area-inset-top),58px) + 50px)}
     #controls{padding-bottom:calc(18px + env(safe-area-inset-bottom));background:none}
     #settings{bottom:calc(206px + env(safe-area-inset-bottom))}
     #panel{position:fixed;z-index:4;left:0;right:0;top:auto;bottom:calc(112px + env(safe-area-inset-bottom));max-height:none;background:none;padding:0;gap:6px}
     #panel .ptitle{display:none}
-    #people{position:fixed;top:calc(52px + env(safe-area-inset-top));left:12px;right:12px;min-height:0}
+    #people{position:fixed;justify-content:center;top:calc(max(env(safe-area-inset-top),58px) + 50px);left:12px;right:12px;min-height:0}
     #gallery{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;padding:4px calc(50vw - 36px);scrollbar-width:none}
     #gallery::-webkit-scrollbar{display:none}
     .hat{flex:none;width:72px;height:72px;border-radius:50%;padding:6px;scroll-snap-align:center;box-shadow:0 4px 14px #0007}
@@ -102,22 +104,24 @@
     #how{display:none}
     #fan img{width:84px;height:74px;margin:0 -10px} #fan{height:74px}
     body:not(.live) #panel{display:none}
-    body.live header{display:none}
+    body:not(.live) header{display:none}
+    #introLogo{display:block}
     #status{display:none}
     #people:not(:has(.person + .person)){display:none}
   }
 </style>
 </head>
 <body>
-<header>
-  <img id="logoImg" alt="HOUSE OF NANGMAN">
-  <p>3D 가상 착용 · 모자 31종 · 손바닥을 펴면 선물 상자가 나와요</p>
-</header>
+
 
 <div id="wrap">
 <main>
 <div id="stage">
   <canvas id="c"></canvas>
+  <header>
+  <img id="logoImg" alt="HOUSE OF NANGMAN">
+  <p>3D 가상 착용 · 모자 31종 · 손바닥을 펴면 선물 상자가 나와요</p>
+</header>
   <div id="status" class="chip">준비 중</div>
   <div id="hatname" class="chip"></div>
   <div id="recdot" class="chip">REC</div>
@@ -127,7 +131,7 @@
     <label>모자 크기 <input type="range" id="hatSize" min="0.9" max="1.15" step="0.01" value="1"></label>
     <label>모자 높이 <input type="range" id="hatY" min="-2" max="2" step="0.05" value="0"></label>
     <label>필름 톤 <input type="checkbox" id="warm" checked></label>
-    <label>로고 워터마크 <input type="checkbox" id="mark" checked></label>
+    <label hidden>로고 워터마크 <input type="checkbox" id="mark"></label>
   </div>
   <div id="controls">
     <button class="round" id="gear" aria-label="설정"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -135,7 +139,7 @@
     <button class="round" id="rec" aria-label="영상 녹화" disabled><span></span></button>
   </div>
   <div id="overlay">
-    <img id="introLogo" alt="HOUSE OF NANGMAN" style="height:44px">
+    <img id="introLogo" alt="HOUSE OF NANGMAN">
     <div id="fan"></div>
     <h2>오늘의 모자,<br>먼저 써 보고 고르세요</h2>
     <p>얼굴을 비추면 하우스 오브 낭만 모자가 3D로 씌워지고, 손바닥을 쫙 펴면 선물 상자가 나와요. 영상은 이 기기 안에서만 처리돼요.</p>
@@ -538,8 +542,8 @@ $('start').onclick = async () => {
     };
     try { await make('GPU'); } catch (e) { await make('CPU'); }
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('insecure'), { name: 'InsecureError' });
-    const portrait = innerHeight > innerWidth;
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: portrait ? 720 : 1280 }, height: { ideal: portrait ? 1280 : 720 }, facingMode: 'user' }, audio: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: params.has('portrait') ? { width: { ideal: 720 }, height: { ideal: 1280 }, facingMode: 'user' } : { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });  // ?portrait = desktop test rigs only
+    try { const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities?.(); if (cap && cap.zoom) await tr.applyConstraints({ advanced: [{ zoom: cap.zoom.min }] }); } catch (e) {}
     video.srcObject = stream; await video.play();
     fitToVideo();
     $('overlay').style.display = 'none'; document.body.classList.add('live');
@@ -563,7 +567,16 @@ function fitToVideo() {
   W = canvas.width = video.videoWidth; H = canvas.height = video.videoHeight;
   renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
   $('stage').style.aspectRatio = `${W}/${H}`;
+  fitMode();
 }
+// full-screen phone view: crop to fill only when the crop is small; otherwise show the whole frame (no "zoom")
+function fitMode() {
+  if (!W || !H) return;
+  const r = canvas.getBoundingClientRect(), av = W / H, as = r.width / r.height;
+  const crop = 1 - Math.min(av / as, as / av);
+  canvas.style.objectFit = PHONE.matches && crop > 0.22 ? 'contain' : 'cover';
+}
+addEventListener('resize', fitMode);
 let lastVT = -1, lastT = performance.now();
 function loop() {
   const now = performance.now();
